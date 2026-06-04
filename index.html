@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>AeroState Protocol | Nordic Edition</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" onerror="alert('Network error loading map styles.')" />
+    
+    <style>
+        /* Premium UI Design System */
+        :root {
+            --bg: #000000;
+            --glass: rgba(28, 28, 30, 0.85);
+            --glass-border: rgba(255, 255, 255, 0.15);
+            --accent: #0A84FF;
+            --accent-hover: #0070E0;
+            --text-main: #FFFFFF;
+            --text-muted: #A1A1A6;
+            --success: #32D74B;
+            --warning: #FF9F0A;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        
+        body, html { 
+            margin: 0; padding: 0; height: 100%; 
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif; 
+            background: var(--bg); color: var(--text-main); overflow: hidden; 
+        }
+        
+        #map { height: 100vh; width: 100vw; z-index: 1; background: #111; }
+
+        /* Typography & Utilities */
+        h1, h2, h3, h4 { margin: 0; font-weight: 600; letter-spacing: -0.5px; }
+        .subtitle { font-size: 0.85rem; color: var(--text-muted); font-weight: 400; margin-top: 4px; }
+        .hidden { opacity: 0; pointer-events: none; transition: opacity 0.3s ease; }
+        .removed { display: none !important; }
+        .section-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-bottom: 10px; margin-top: 20px; font-weight: 700; }
+
+        /* Density-Optimized Glass Panel */
+        #generator-panel {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            width: 92%; max-width: 400px; max-height: 85vh; overflow-y: auto; z-index: 1000;
+            background: var(--glass); backdrop-filter: blur(25px); -webkit-backdrop-filter: blur(25px);
+            border: 1px solid var(--glass-border); border-radius: 24px;
+            padding: 24px; box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+        }
+        
+        /* Hide scrollbar for clean look */
+        #generator-panel::-webkit-scrollbar { display: none; }
+        #generator-panel { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .header-row { text-align: center; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        
+        /* Search & Quick Jumps */
+        .search-box { display: flex; gap: 8px; margin-bottom: 15px; }
+        .search-box input { flex: 1; background: rgba(255,255,255,0.1); border: 1px solid var(--glass-border); padding: 12px; border-radius: 12px; color: white; font-size: 1rem; }
+        .search-box input::placeholder { color: var(--text-muted); }
+        .search-box button { width: auto; padding: 0 20px; border-radius: 12px; }
+
+        .quick-jumps { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 5px; }
+        .quick-jump-btn { flex: 0 0 auto; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); padding: 8px 12px; border-radius: 16px; font-size: 0.8rem; font-weight: 600; cursor: pointer; color: var(--text-main); }
+        .quick-jump-btn:active { background: rgba(255,255,255,0.2); }
+
+        /* Toggles */
+        .toggle-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        .toggle-row:last-of-type { border-bottom: none; }
+        .toggle-label { font-size: 0.95rem; font-weight: 500; display: flex; align-items: center; gap: 10px; }
+        
+        /* iOS Switch */
+        .switch { position: relative; display: inline-block; width: 46px; height: 26px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: rgba(255,255,255,0.2); transition: .4s; border-radius: 34px; }
+        .slider:before { position: absolute; content: ""; height: 22px; width: 22px; left: 2px; bottom: 2px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--accent); }
+        input:checked + .slider:before { transform: translateX(20px); }
+
+        /* Buttons */
+        .btn { width: 100%; padding: 16px; border: none; border-radius: 14px; font-size: 1.05rem; font-weight: 600; cursor: pointer; transition: all 0.2s ease; margin-top: 10px; }
+        .btn-primary { background: var(--accent); color: white; box-shadow: 0 4px 15px rgba(10, 132, 255, 0.4); }
+        .btn-primary:active { transform: scale(0.97); background: var(--accent-hover); }
+        .btn-close { background: rgba(255,255,255,0.1); color: white; margin-top: 15px; }
+
+        /* Info Box */
+        .info-box { background: rgba(255, 159, 10, 0.15); border: 1px solid rgba(255, 159, 10, 0.3); padding: 12px; border-radius: 12px; font-size: 0.85rem; color: var(--warning); margin-bottom: 15px; display: flex; gap: 10px; align-items: center; }
+
+        /* QR Overlay */
+        #qr-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 2000;
+            background: rgba(0,0,0,0.85); backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 20px; transition: opacity 0.3s ease;
+        }
+        .qr-card { background: var(--glass); border: 1px solid var(--glass-border); padding: 30px; border-radius: 28px; text-align: center; max-width: 350px; width: 100%; }
+        #qrcode { background: white; padding: 15px; border-radius: 16px; margin: 20px auto; width: max-content; }
+        
+        .payload-metrics { background: rgba(0,0,0,0.3); border-radius: 12px; padding: 10px; font-family: monospace; font-size: 0.75rem; color: var(--success); word-break: break-all; margin-top: 10px; }
+
+        /* Target Badge */
+        #target-badge {
+            position: absolute; top: env(safe-area-inset-top, 20px); left: 50%; transform: translateX(-50%);
+            background: var(--glass); border: 1px solid var(--glass-border); backdrop-filter: blur(15px);
+            padding: 12px 24px; border-radius: 30px; z-index: 1000;
+            font-weight: 600; font-size: 0.95rem; display: flex; align-items: center; gap: 10px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.4);
+        }
+        .pulse { width: 10px; height: 10px; background: var(--success); border-radius: 50%; box-shadow: 0 0 10px var(--success); animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(50, 215, 75, 0.7); } 70% { box-shadow: 0 0 0 10px rgba(50, 215, 75, 0); } 100% { box-shadow: 0 0 0 0 rgba(50, 215, 75, 0); } }
+        
+        /* Custom Leaflet overrides */
+        .leaflet-popup-content-wrapper { background: var(--glass); color: white; border: 1px solid var(--glass-border); backdrop-filter: blur(10px); }
+        .leaflet-popup-tip { background: var(--glass); }
+    </style>
+</head>
+<body>
+
+    <div id="target-badge" class="hidden">
+        <div class="pulse"></div>
+        Encrypted State Restored
+    </div>
+
+    <div id="map"></div>
+
+    <div id="generator-panel">
+        <div class="header-row">
+            <h2>AeroState Nordic</h2>
+            <div class="subtitle">Zero-Latency Infrastructure Map</div>
+        </div>
+        
+        <div class="section-label">Location Control</div>
+        <div class="search-box">
+            <input type="text" id="search-input" placeholder="Search address or city...">
+            <button class="btn btn-primary" id="btn-search">🔍</button>
+        </div>
+        
+        <div class="quick-jumps">
+            <button class="quick-jump-btn" data-lat="59.3293" data-lng="18.0686">Stockholm</button>
+            <button class="quick-jump-btn" data-lat="59.9139" data-lng="10.7522">Oslo</button>
+            <button class="quick-jump-btn" data-lat="55.6761" data-lng="12.5683">Copenhagen</button>
+            <button class="quick-jump-btn" data-lat="60.1695" data-lng="24.9354">Helsinki</button>
+        </div>
+
+        <div class="section-label">Infrastructure Overlays</div>
+        <div class="toggle-row">
+            <div class="toggle-label">🚇 Rail & Metro</div>
+            <label class="switch"><input type="checkbox" id="toggle-metro"><span class="slider"></span></label>
+        </div>
+        <div class="toggle-row">
+            <div class="toggle-label">🚌 Bus Routes</div>
+            <label class="switch"><input type="checkbox" id="toggle-bus"><span class="slider"></span></label>
+        </div>
+        <div class="toggle-row">
+            <div class="toggle-label">🚲 Cycle Networks</div>
+            <label class="switch"><input type="checkbox" id="toggle-cycle"><span class="slider"></span></label>
+        </div>
+        <div class="toggle-row">
+            <div class="toggle-label">⛴️ Ferries & Marine</div>
+            <label class="switch"><input type="checkbox" id="toggle-ferry"><span class="slider"></span></label>
+        </div>
+
+        <div class="section-label">Meeting Point</div>
+        <div class="info-box">
+            <span>📍 Long-press anywhere on the map to drop a custom meeting pin.</span>
+        </div>
+
+        <button id="btn-generate" class="btn btn-primary">Generate Payload</button>
+    </div>
+
+    <div id="qr-overlay" class="hidden">
+        <div class="qr-card">
+            <h3>State Encoded</h3>
+            <div class="subtitle">Scan to transfer environment</div>
+            
+            <div id="qrcode"></div>
+            
+            <div class="section-label" style="text-align: left; margin-top: 0;">Raw Payload</div>
+            <div class="payload-metrics" id="payload-string">...</div>
+
+            <button id="btn-close-qr" class="btn btn-close">Dismiss</button>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    
+    <script>
+        const App = {
+            map: null,
+            layers: {},
+            customPin: null,
+            state: { 
+                isTarget: false, 
+                lat: 59.3293, lng: 18.0686, z: 13, // Default: Stockholm
+                m: 0, b: 0, c: 0, f: 0, // Layers
+                px: null, py: null // Pin X/Y
+            },
+
+            init: function() {
+                this.parseURL();
+                this.initMap();
+                this.initUI();
+            },
+
+            parseURL: function() {
+                const params = new URLSearchParams(window.location.search);
+                if (params.has('lat')) {
+                    this.state.isTarget = true;
+                    this.state.lat = parseFloat(params.get('lat')) || this.state.lat;
+                    this.state.lng = parseFloat(params.get('lng')) || this.state.lng;
+                    this.state.z = parseInt(params.get('z')) || this.state.z;
+                    
+                    // Parse layers
+                    this.state.m = parseInt(params.get('m')) === 1 ? 1 : 0;
+                    this.state.b = parseInt(params.get('b')) === 1 ? 1 : 0;
+                    this.state.c = parseInt(params.get('c')) === 1 ? 1 : 0;
+                    this.state.f = parseInt(params.get('f')) === 1 ? 1 : 0;
+
+                    // Parse Custom Pin
+                    if (params.has('px') && params.has('py')) {
+                        this.state.px = parseFloat(params.get('px'));
+                        this.state.py = parseFloat(params.get('py'));
+                    }
+                }
+            },
+
+            initMap: function() {
+                this.map = L.map('map', { zoomControl: false, attributionControl: false }).setView([this.state.lat, this.state.lng], this.state.z);
+
+                // CartoDB Dark Matter (High Contrast)
+                this.layers.base = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 }).addTo(this.map);
+
+                // Transport Layers (Free & Open Source)
+                this.layers.metro = L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', { maxZoom: 19 });
+                this.layers.bus = L.tileLayer('https://tile.waymarkedtrails.org/riding/{z}/{x}/{y}.png', { maxZoom: 18 });
+                this.layers.cycle = L.tileLayer('https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png', { maxZoom: 18 });
+                this.layers.ferry = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { maxZoom: 18 });
+
+                // If Target mode, hydrate layers and pins
+                if (this.state.isTarget) {
+                    if (this.state.m) this.layers.metro.addTo(this.map);
+                    if (this.state.b) this.layers.bus.addTo(this.map);
+                    if (this.state.c) this.layers.cycle.addTo(this.map);
+                    if (this.state.f) this.layers.ferry.addTo(this.map);
+                    
+                    if (this.state.px !== null && this.state.py !== null) {
+                        L.marker([this.state.px, this.state.py]).addTo(this.map)
+                            .bindPopup('<b>📍 Meeting Point</b><br>Target location acquired.').openPopup();
+                    }
+                } else {
+                    // Generator mode: Enable Pin Dropping via Long Press (contextmenu)
+                    this.map.on('contextmenu', (e) => {
+                        if (this.customPin) this.map.removeLayer(this.customPin);
+                        this.customPin = L.marker(e.latlng).addTo(this.map)
+                            .bindPopup('Meeting Pin Locked').openPopup();
+                        this.state.px = e.latlng.lat;
+                        this.state.py = e.latlng.lng;
+                    });
+                }
+            },
+
+            initUI: function() {
+                if (this.state.isTarget) {
+                    document.getElementById('generator-panel').classList.add('removed');
+                    document.getElementById('target-badge').classList.remove('hidden');
+                    return;
+                }
+
+                // Layer Toggles
+                const bindLayer = (id, layer) => {
+                    document.getElementById(id).addEventListener('change', (e) => {
+                        e.target.checked ? layer.addTo(this.map) : this.map.removeLayer(layer);
+                    });
+                };
+                bindLayer('toggle-metro', this.layers.metro);
+                bindLayer('toggle-bus', this.layers.bus);
+                bindLayer('toggle-cycle', this.layers.cycle);
+                bindLayer('toggle-ferry', this.layers.ferry);
+
+                // Quick Jumps
+                document.querySelectorAll('.quick-jump-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const lat = parseFloat(e.target.getAttribute('data-lat'));
+                        const lng = parseFloat(e.target.getAttribute('data-lng'));
+                        this.map.flyTo([lat, lng], 13, { duration: 1.5 });
+                    });
+                });
+
+                // OpenStreetMap Geocoding Search
+                document.getElementById('btn-search').addEventListener('click', async () => {
+                    const query = document.getElementById('search-input').value;
+                    if (!query) return;
+                    
+                    try {
+                        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}`);
+                        const data = await res.json();
+                        if (data && data.length > 0) {
+                            this.map.flyTo([data[0].lat, data[0].lon], 14, { duration: 1.5 });
+                        } else {
+                            alert("Location not found.");
+                        }
+                    } catch (err) {
+                        console.error("Geocoding failed", err);
+                    }
+                });
+
+                // QR Logic
+                document.getElementById('btn-generate').addEventListener('click', () => this.generatePayload());
+                document.getElementById('btn-close-qr').addEventListener('click', () => {
+                    document.getElementById('qr-overlay').classList.add('hidden');
+                });
+            },
+
+            generatePayload: function() {
+                const center = this.map.getCenter();
+                
+                // Read states
+                const m = document.getElementById('toggle-metro').checked ? 1 : 0;
+                const b = document.getElementById('toggle-bus').checked ? 1 : 0;
+                const c = document.getElementById('toggle-cycle').checked ? 1 : 0;
+                const f = document.getElementById('toggle-ferry').checked ? 1 : 0;
+                
+                // Build optimized query string
+                const baseUrl = window.location.href.split('?')[0];
+                let params = `?lat=${center.lat.toFixed(4)}&lng=${center.lng.toFixed(4)}&z=${this.map.getZoom()}&m=${m}&b=${b}&c=${c}&f=${f}`;
+                
+                // Append pin if it exists
+                if (this.state.px !== null && this.state.py !== null) {
+                    params += `&px=${this.state.px.toFixed(5)}&py=${this.state.py.toFixed(5)}`;
+                }
+
+                const fullUrl = baseUrl + params;
+
+                // UI Update
+                document.getElementById('payload-string').innerText = params;
+                const qrDiv = document.getElementById('qrcode');
+                qrDiv.innerHTML = ''; 
+                
+                new QRCode(qrDiv, {
+                    text: fullUrl,
+                    width: 240,
+                    height: 240,
+                    colorDark : "#000000",
+                    colorLight : "#ffffff",
+                    correctLevel : QRCode.CorrectLevel.L // Low error correction to handle longer URL density
+                });
+
+                document.getElementById('qr-overlay').classList.remove('hidden');
+            }
+        };
+
+        document.addEventListener("DOMContentLoaded", () => App.init());
+    </script>
+</body>
+</html>
